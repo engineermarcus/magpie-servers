@@ -1,0 +1,22 @@
+name: swarm-test
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Pull a torrent for 90s and measure
+        run: |
+          sudo apt-get install -y aria2 >/dev/null
+          B=https://releases.ubuntu.com/noble
+          T=$(curl -fsSL $B/ | grep -o 'ubuntu-[0-9.]*-desktop-amd64.iso.torrent' | sort -V | tail -1)
+          [ -n "$T" ] || { echo "no torrent found"; exit 1; }
+          curl -fsSL -o t.torrent $B/$T
+          mkdir dl
+          timeout 90 aria2c --seed-time=0 --file-allocation=none --summary-interval=15 -d dl t.torrent || true
+          BYTES=$(du -sB1 dl | cut -f1)
+          awk -v b=$BYTES 'BEGIN{
+            s=b/90/1e6
+            printf "RESULT: %.1f MB pulled in 90s = %.2f MB/s\n", b/1e6, s
+            if (s>0) { printf "2 GB film: %.1f min\n5 GB film: %.1f min\n", 2000/s/60, 5000/s/60 }
+          }'
